@@ -9,11 +9,10 @@ import type {
 import createDebug from 'debug'
 
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
-import { params } from 'bath/params'
 import type { Operation, Runner, UnknownContext } from 'openapi-client-axios'
 import { v4 as uuidv4 } from 'uuid'
 import { invokeLambda } from './lambda-invoker'
-import { safeParseJson } from './util'
+import { parsePathParams, safeParseJson } from './util'
 
 const debug = createDebug('openapi-lambda-adapter')
 
@@ -38,7 +37,7 @@ export const convertAxiosToApiGw = (config: AxiosRequestConfig, operation: Opera
   // extract path params
   // eg: for path template /v1/users/{id} & path url /v1/users/1108 -> will extract {'id': '1108'}
   const template = operation.path
-  const parsedParams = params(template)(config.url)
+  const parsedParams = parsePathParams(template, config.url)
 
   const pathParams: APIGatewayProxyEventPathParameters = {
     ...parsedParams
@@ -55,17 +54,18 @@ export const convertAxiosToApiGw = (config: AxiosRequestConfig, operation: Opera
     return queryParams
   }, {})
 
+  // rawQueryString is percent-encoded, queryStringParameters is not (same as events from API Gateway)
   const queryString: string[] = []
+  const addToQueryString = (key: string, val: string) => queryString.push(`${encodeURIComponent(key)}=${encodeURIComponent(val)}`)
   Object.entries(config.params ?? {}).filter(entryValueExists).forEach(([key, val]) => {
     if (Array.isArray(val)) {
       const filtered = val.filter(valueExists)
-      // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
-      queryString.push(...filtered.map((entry) => `${key}=${entry.toString()}`))
+      filtered.forEach((entry) => addToQueryString(key, entry.toString()))
       if (filtered.length === 0) {
-        queryString.push(`${key}=`)
+        addToQueryString(key, '')
       }
     } else {
-      queryString.push(`${key}=${val.toString()}`)
+      addToQueryString(key, val.toString())
     }
   })
 
