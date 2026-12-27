@@ -55,6 +55,36 @@ describe('Adapt axios request/response to AWS Lambda Proxy Event/Response', () =
       expect(event.queryStringParameters).toEqual({})
     })
 
+    it.each([
+      ['/files/{name}.{ext}', '/files/report.pdf', { name: 'report', ext: 'pdf' }],
+      ['/files/{name}.{ext}', '/files/a.b.pdf', { name: 'a.b', ext: 'pdf' }],
+      ['/pets/{pet-id}', '/pets/1', { 'pet-id': '1' }],
+      ['/calc/{a}+{b}', '/calc/1+2', { a: '1', b: '2' }],
+      ['/pets/{id}', '/pets/a%2Fb%2020%25', { id: 'a/b 20%' }]
+    ])('extracts the path params of %s from %s', (path, url, expected) => {
+      const operation: Operation = { path, method: HttpMethod.Get, responses: {} }
+      const event = convertAxiosToApiGw({ method: 'get', url }, operation)
+      expect(event.pathParameters).toEqual(expected)
+      expect(event.rawPath).toEqual(url)
+    })
+
+    it('percent-encodes rawQueryString but not queryStringParameters', () => {
+      // given
+      const params = { q: 'a b&c=d#e', 'filter[name]': 'x', tags: ['1+1', 'ä'] }
+      const operation: Operation = { path: '/v1/items', method: HttpMethod.Get, responses: {} }
+
+      // then
+      const event = convertAxiosToApiGw({ method: 'get', url: '/v1/items', params }, operation)
+      expect(event.queryStringParameters).toEqual({ q: 'a b&c=d#e', 'filter[name]': 'x', tags: '1+1,ä' })
+      expect(event.rawQueryString).toEqual('q=a%20b%26c%3Dd%23e&filter%5Bname%5D=x&tags=1%2B1&tags=%C3%A4')
+      expect([...new URLSearchParams(event.rawQueryString)]).toEqual([
+        ['q', 'a b&c=d#e'],
+        ['filter[name]', 'x'],
+        ['tags', '1+1'],
+        ['tags', 'ä']
+      ])
+    })
+
     it('converts axios call with query params', () => {
       // given
       const axiosConfig: AxiosRequestConfig = {

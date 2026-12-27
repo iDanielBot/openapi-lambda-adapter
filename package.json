@@ -34,7 +34,6 @@
     "!*.config.js"
   ],
   "dependencies": {
-    "bath": "^3.0.1",
     "debug": "^4.3.4",
     "uuid": "^9.0.0"
   },
